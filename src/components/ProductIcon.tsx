@@ -11,7 +11,7 @@ const FULL_BLEED_IDS = new Set(['flow', 'flowmusic', 'stitch', 'pomelli']);
 
 export function ProductIcon({ id, name, size = 20, circle = true }: ProductIconProps) {
   const [failed, setFailed] = useState(false);
-  const box = size >= 22 ? 36 : size >= 18 ? 30 : 28;
+  const box = size >= 22 ? 36 : size >= 18 ? 30 : 26;
   const fullBleed = FULL_BLEED_IDS.has(id);
   const imgSize = fullBleed ? box : Math.round(box * 0.7);
 
@@ -28,7 +28,7 @@ export function ProductIcon({ id, name, size = 20, circle = true }: ProductIconP
         </span>
       ) : (
         <img
-          src={`/icons/products/${id}.png`}
+          src={`./icons/products/${id}.png`}
           alt={name ?? id}
           width={imgSize}
           height={imgSize}

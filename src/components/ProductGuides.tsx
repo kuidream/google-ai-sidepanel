@@ -1,71 +1,46 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronDown, Copy, ExternalLink } from 'lucide-react';
-import { getQuotaPercent } from '../data/products';
+import { Check, ChevronDown, Copy, ExternalLink, Sparkles } from 'lucide-react';
+import { formatRelativeTime } from '../data/products';
 import { PRODUCT_PLAYBOOKS } from '../data/productTips';
-import { ExtensionSettings, ProductQuota } from '../types';
+import {
+  ExtensionSettings,
+  ProductCatalogItem,
+  ProductRuntimeState,
+} from '../types';
 
 interface ProductGuidesProps {
   isDark: boolean;
-  product: ProductQuota;
+  catalog: ProductCatalogItem;
+  runtime: ProductRuntimeState;
   settings: ExtensionSettings;
   onUpdateSettings: (patch: Partial<ExtensionSettings>) => void;
-  onRecordVisit?: (productId: string) => void;
-}
-
-type LoadLevel = 'low' | 'mid' | 'high';
-
-const HOURLY_LOAD: LoadLevel[] = [
-  'low', 'low', 'low', 'low', 'low', 'low',
-  'low', 'mid', 'mid', 'high', 'high', 'high',
-  'mid', 'mid', 'high', 'high', 'high', 'mid',
-  'mid', 'mid', 'high', 'high', 'mid', 'low',
-];
-
-const LOAD_LABEL: Record<LoadLevel, string> = {
-  low: '非高峰',
-  mid: '常规',
-  high: '高峰',
-};
-
-function formatCheckTime(iso: string | null): string {
-  if (!iso) return '尚未核对';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '尚未核对';
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const min = String(d.getMinutes()).padStart(2, '0');
-  const now = new Date();
-  const isToday =
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate();
-  return isToday ? `今天 ${hh}:${min}` : `${mm}-${dd} ${hh}:${min}`;
+  onOpenUrl: (url: string, productId?: string) => void;
+  onFocusColabTab: () => void;
 }
 
 export function ProductGuides({
   isDark,
-  product,
+  catalog,
+  runtime,
   settings,
   onUpdateSettings,
-  onRecordVisit,
+  onOpenUrl,
+  onFocusColabTab,
 }: ProductGuidesProps) {
-  const currentHour = new Date().getHours();
-  const [selectedHour, setSelectedHour] = useState<number>(currentHour);
   const [openTipId, setOpenTipId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
     setOpenTipId(null);
     setCopiedId(null);
-  }, [product.id]);
+  }, [catalog.id]);
 
   const divider = isDark ? 'border-slate-800' : 'border-slate-100';
   const muted = isDark ? 'text-slate-400' : 'text-slate-500';
   const strong = isDark ? 'text-slate-100' : 'text-slate-800';
   const bodyText = isDark ? 'text-slate-300' : 'text-slate-600';
 
-  const playbook = PRODUCT_PLAYBOOKS[product.id];
+  const playbook = PRODUCT_PLAYBOOKS[catalog.id];
 
   const handleCopy = async (id: string, text: string) => {
     try {
@@ -75,186 +50,62 @@ export function ProductGuides({
         setCopiedId((prev) => (prev === id ? null : prev));
       }, 1600);
     } catch {
-      // Ignore clipboard failures in restricted frames
+      // 忽略受限环境剪贴板异常
     }
   };
 
   const renderControlBlock = () => {
-    if (product.id === 'gemini') {
-      const level = HOURLY_LOAD[selectedHour];
-      return (
-        <div>
-          <div className="flex items-center justify-between text-[11px] mb-2">
-            <span className={`font-medium ${strong}`}>非高峰期</span>
-            <span className={`font-mono tabular-nums ${muted}`}>
-              {String(selectedHour).padStart(2, '0')}:00 · {LOAD_LABEL[level]}
-            </span>
-          </div>
-          <div className="grid grid-cols-12 gap-1">
-            {HOURLY_LOAD.map((lv, hour) => {
-              const active = hour === selectedHour;
-              const isNow = hour === currentHour;
-              const bg =
-                lv === 'low'
-                  ? isDark
-                    ? 'bg-emerald-500/70'
-                    : 'bg-emerald-500/75'
-                  : lv === 'mid'
-                    ? isDark
-                      ? 'bg-slate-600'
-                      : 'bg-slate-200'
-                    : isDark
-                      ? 'bg-amber-500/75'
-                      : 'bg-amber-400/80';
-              return (
-                <button
-                  key={hour}
-                  type="button"
-                  onClick={() => setSelectedHour(hour)}
-                  title={`${String(hour).padStart(2, '0')}:00 ${LOAD_LABEL[lv]}`}
-                  className={`h-3.5 rounded-xs cursor-pointer transition-opacity ${bg} ${
-                    active
-                      ? isDark
-                        ? 'ring-1.5 ring-white'
-                        : 'ring-1.5 ring-slate-900'
-                      : isNow
-                        ? 'opacity-100'
-                        : 'opacity-80 hover:opacity-100'
-                  }`}
-                  aria-label={`${hour}点 ${LOAD_LABEL[lv]}`}
-                />
-              );
-            })}
-          </div>
-          <div className={`mt-1 flex justify-between font-mono text-[9.5px] ${muted}`}>
-            <span>00</span>
-            <span>06</span>
-            <span>12</span>
-            <span>18</span>
-            <span>23</span>
-          </div>
-        </div>
-      );
-    }
-
-    if (product.id === 'notebooklm') {
-      const remainPct = Math.max(0, Math.round((100 - getQuotaPercent(product)) * 10) / 10);
-      const shouldLearn = remainPct >= settings.notebookLearningThreshold;
-
-      return (
-        <div className="space-y-2 text-[11.5px]">
-          <div className="flex items-center justify-between gap-2">
-            <span className={`font-medium ${strong}`}>
-              {shouldLearn ? '额度充裕，适合学新知识' : '学习提醒档位'}
-            </span>
-            <div className="flex items-center gap-1">
-              {[50, 60, 80].map((tier) => (
-                <button
-                  key={tier}
-                  type="button"
-                  onClick={() => onUpdateSettings({ notebookLearningThreshold: tier })}
-                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] cursor-pointer transition-colors ${
-                    settings.notebookLearningThreshold === tier
-                      ? isDark
-                        ? 'bg-slate-200 text-slate-900 font-semibold'
-                        : 'bg-slate-900 text-white font-semibold'
-                      : isDark
-                        ? 'text-slate-400 hover:text-slate-200'
-                        : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  ≥{tier}%
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <input
-            type="text"
-            value={settings.notebookLearningGoal}
-            onChange={(e) => onUpdateSettings({ notebookLearningGoal: e.target.value })}
-            placeholder="学习目标主题…"
-            aria-label="学习目标"
-            className={`w-full rounded-lg border px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-[#2B82F6] ${
-              isDark
-                ? 'bg-slate-800/60 border-slate-700 text-slate-100'
-                : 'bg-slate-50 border-slate-200 text-slate-800'
-            }`}
-          />
-        </div>
-      );
-    }
-
-    if (product.id === 'ai-studio') {
-      const isSet = settings.aiStudioSpendCapSet;
-      return (
-        <div className="flex items-center justify-between gap-3 text-[11.5px]">
-          <div className="min-w-0">
-            <div className={`font-medium ${isSet ? strong : 'text-amber-600'}`}>
-              {isSet ? '已设置每月支出上限' : '未设置每月额度上限'}
-            </div>
-            <div className={`mt-0.5 font-mono text-[10px] ${muted}`}>
-              上次核对：{formatCheckTime(settings.aiStudioLastSpendCheck)}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => onUpdateSettings({ aiStudioSpendCapSet: !isSet })}
-            className={`rounded-lg px-2.5 py-1 text-[11px] cursor-pointer shrink-0 transition-colors ${
-              isDark
-                ? 'bg-slate-800 text-slate-200 hover:bg-slate-700'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-            }`}
-          >
-            {isSet ? '重设' : '已设置'}
-          </button>
-        </div>
-      );
-    }
-
-    if (product.id === 'colab') {
-      const active = settings.colabSessionActive;
-      const elapsedMinutes =
-        active && settings.colabOpenSince
-          ? Math.max(
-              0,
-              Math.floor((Date.now() - new Date(settings.colabOpenSince).getTime()) / 60000)
-            )
-          : 0;
-      const overThreshold = active && elapsedMinutes >= settings.colabIdleAlertMinutes;
+    if (catalog.id === 'ai-studio') {
+      const autoDetected = runtime.official.spendCapSet;
+      const isConfirmed = autoDetected === true || settings.aiStudioSpendCapManualConfirmed;
 
       return (
         <div className="space-y-2.5 text-[11.5px]">
+          {runtime.official.claimableCredits && (
+            <div
+              className={`rounded-xl border px-2.5 py-2 text-[11px] flex items-center justify-between gap-2 ${
+                isDark
+                  ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+                  : 'border-amber-200 bg-amber-50 text-amber-800'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1 font-medium">
+                <Sparkles size={12} />
+                页面检测到可领取每月赠金
+              </span>
+              <button
+                type="button"
+                onClick={() => onOpenUrl('https://aistudio.google.com/billing', 'ai-studio')}
+                className="shrink-0 font-semibold text-[#2B82F6] hover:underline cursor-pointer"
+              >
+                去领取
+              </button>
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className={`font-medium ${active ? 'text-red-500' : strong}`}>
-                {active
-                  ? elapsedMinutes > 0
-                    ? `已连接 ${elapsedMinutes} 分钟${overThreshold ? '，注意断开' : ''}`
-                    : '显卡连着就会持续扣算力单位'
-                  : '已标记断开连接'}
+              <div className={`font-medium ${isConfirmed ? strong : 'text-amber-500'}`}>
+                {autoDetected === true
+                  ? '页面已检测到月度支出上限'
+                  : settings.aiStudioSpendCapManualConfirmed
+                    ? '已手动确认支出上限'
+                    : autoDetected === false
+                      ? '页面显示尚未设置支出上限'
+                      : '请确认是否已设月度支出上限'}
               </div>
-              {active && (
-                <a
-                  href="https://colab.research.google.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => onRecordVisit?.('colab')}
-                  className="mt-0.5 inline-flex items-center gap-1 text-[10.5px] text-[#2B82F6] hover:underline"
-                >
-                  去 Colab 断开连接
-                  <ExternalLink size={10} />
-                </a>
-              )}
+              <div className={`mt-0.5 text-[10px] ${muted}`}>
+                上次核对：{formatRelativeTime(settings.aiStudioSpendCapCheckedAt)}
+              </div>
             </div>
+
             <button
               type="button"
               onClick={() =>
-                onUpdateSettings(
-                  active
-                    ? { colabSessionActive: false, colabOpenSince: null }
-                    : { colabSessionActive: true, colabOpenSince: new Date().toISOString() }
-                )
+                onUpdateSettings({
+                  aiStudioSpendCapManualConfirmed: !settings.aiStudioSpendCapManualConfirmed,
+                  aiStudioSpendCapCheckedAt: new Date().toISOString(),
+                })
               }
               className={`rounded-lg px-2.5 py-1 text-[11px] cursor-pointer shrink-0 transition-colors ${
                 isDark
@@ -262,12 +113,81 @@ export function ProductGuides({
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
-              {active ? '已断开' : '恢复'}
+              {settings.aiStudioSpendCapManualConfirmed ? '取消确认' : '已设置'}
             </button>
           </div>
 
+          <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] ${muted}`}>
+            <span>支出上限两处入口：</span>
+            <button
+              type="button"
+              onClick={() => {
+                onUpdateSettings({ aiStudioSpendCapCheckedAt: new Date().toISOString() });
+                onOpenUrl('https://aistudio.google.com/spend', 'ai-studio');
+              }}
+              className="inline-flex items-center gap-0.5 text-[#2B82F6] hover:underline cursor-pointer"
+            >
+              AI Studio Spend
+              <ExternalLink size={9.5} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onUpdateSettings({ aiStudioSpendCapCheckedAt: new Date().toISOString() });
+                onOpenUrl('https://console.cloud.google.com/billing/budgets', 'ai-studio');
+              }}
+              className="inline-flex items-center gap-0.5 text-[#2B82F6] hover:underline cursor-pointer"
+            >
+              Cloud Budgets 预算锁
+              <ExternalLink size={9.5} />
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (catalog.id === 'colab') {
+      const connected = Boolean(
+        runtime.official.runtimeConnected || settings.colabConnectedSince
+      );
+      const elapsedMinutes =
+        connected && settings.colabConnectedSince
+          ? Math.max(
+              0,
+              Math.floor((Date.now() - new Date(settings.colabConnectedSince).getTime()) / 60000)
+            )
+          : 0;
+      const overThreshold = connected && elapsedMinutes >= settings.colabIdleAlertMinutes;
+
+      return (
+        <div className="space-y-2.5 text-[11.5px]">
           <div className="flex items-center justify-between gap-2">
-            <span className={`text-[10.5px] ${muted}`}>超时提醒</span>
+            <div className="min-w-0">
+              <div className={`font-medium ${connected ? 'text-red-500' : strong}`}>
+                {connected
+                  ? `${runtime.official.accelerator || '运行时'} 在线 · 已持续 ${elapsedMinutes} 分钟${overThreshold ? '（超时）' : ''}`
+                  : '当前未检测到已连接的 Colab 运行时'}
+              </div>
+              {runtime.official.ramText && (
+                <div className={`mt-0.5 font-mono text-[10px] ${muted}`}>
+                  实测资源：{runtime.official.ramText}
+                </div>
+              )}
+            </div>
+
+            {connected && (
+              <button
+                type="button"
+                onClick={onFocusColabTab}
+                className="shrink-0 rounded-lg bg-red-500 px-2.5 py-1 text-[10.5px] font-medium text-white hover:bg-red-600 cursor-pointer"
+              >
+                切回断开
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <span className={`text-[10.5px] ${muted}`}>GPU 挂机提醒阈值</span>
             <div className="flex items-center gap-1">
               {[15, 30, 60].map((mins) => (
                 <button
@@ -293,6 +213,61 @@ export function ProductGuides({
       );
     }
 
+    if (catalog.id === 'gemini') {
+      return (
+        <div className="space-y-2 text-[11.5px]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className={`font-medium ${strong}`}>长对话沉淀提醒</div>
+              <div className={`text-[10px] ${muted}`}>
+                当前对话已计 {runtime.localCurrentConversationTurns} 轮，达到阈值提醒存入 Notebook
+              </div>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              {[15, 20, 30].map((turns) => (
+                <button
+                  key={turns}
+                  type="button"
+                  onClick={() => onUpdateSettings({ geminiLongChatTurnsThreshold: turns })}
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] cursor-pointer transition-colors ${
+                    settings.geminiLongChatTurnsThreshold === turns
+                      ? isDark
+                        ? 'bg-slate-200 text-slate-900 font-semibold'
+                        : 'bg-slate-900 text-white font-semibold'
+                      : isDark
+                        ? 'text-slate-400 hover:text-slate-200'
+                        : 'text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  {turns}轮
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (catalog.id === 'notebooklm') {
+      return (
+        <div className="space-y-1.5 text-[11.5px]">
+          <div className={`font-medium ${strong}`}>当前学习主题（将同步给 Gemini 任务生成）</div>
+          <input
+            type="text"
+            value={settings.notebookLearningGoal}
+            onChange={(e) => onUpdateSettings({ notebookLearningGoal: e.target.value })}
+            placeholder="例如：系统架构设计 / 某开源论文精读…"
+            aria-label="当前学习主题"
+            className={`w-full rounded-lg border px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-[#2B82F6] ${
+              isDark
+                ? 'bg-slate-800/60 border-slate-700 text-slate-100'
+                : 'bg-slate-50 border-slate-200 text-slate-800'
+            }`}
+          />
+        </div>
+      );
+    }
+
     return null;
   };
 
@@ -302,43 +277,38 @@ export function ProductGuides({
 
   return (
     <div className={`mt-4 pt-4 border-t space-y-3.5 ${divider}`}>
-      {/* Tool-specific interactive control (if any) */}
       {controlBlock}
 
-      {/* Quiet sub-page links strip (only when multiple key entry points exist) */}
-      {quickLinks.length > 1 && (
+      {quickLinks.length > 0 && (
         <div
           className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[10.5px] ${
             controlBlock ? `pt-3 border-t ${divider}` : ''
           }`}
         >
           {quickLinks.map((lnk) => (
-            <a
+            <button
               key={lnk.url}
-              href={lnk.url}
-              target="_blank"
-              rel="noopener noreferrer"
+              type="button"
               onClick={() => {
-                onRecordVisit?.(product.id);
                 if (lnk.stampAiStudioCheck) {
-                  onUpdateSettings({ aiStudioLastSpendCheck: new Date().toISOString() });
+                  onUpdateSettings({ aiStudioSpendCapCheckedAt: new Date().toISOString() });
                 }
+                onOpenUrl(lnk.url, catalog.id);
               }}
-              className={`inline-flex items-center gap-0.5 hover:text-[#2B82F6] hover:underline transition-colors ${muted}`}
+              className={`inline-flex items-center gap-0.5 hover:text-[#2B82F6] hover:underline transition-colors cursor-pointer ${muted}`}
             >
               {lnk.label}
               <ExternalLink size={9.5} />
-            </a>
+            </button>
           ))}
         </div>
       )}
 
-      {/* Progressive-disclosure tips accordion (single-open, hairline rows, zero visual clutter) */}
       {tips.length > 0 && (
-        <div className={controlBlock || quickLinks.length > 1 ? `pt-3 border-t ${divider}` : ''}>
+        <div className={controlBlock || quickLinks.length > 0 ? `pt-3 border-t ${divider}` : ''}>
           <div className="flex items-center justify-between mb-1.5">
-            <span className={`text-[10.5px] font-medium ${muted}`}>实战技巧</span>
-            <span className={`text-[10px] ${muted}`}>点击展开细节</span>
+            <span className={`text-[10.5px] font-medium ${muted}`}>实战技巧与避坑</span>
+            <span className={`text-[10px] ${muted}`}>点击展开</span>
           </div>
 
           <div className={`divide-y ${divider}`}>

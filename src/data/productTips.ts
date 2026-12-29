@@ -21,11 +21,12 @@ export interface ProductPlaybook {
 export const PRODUCT_PLAYBOOKS: Record<string, ProductPlaybook> = {
   'ai-studio': {
     links: [
-      { label: 'Build', url: 'https://aistudio.google.com/apps' },
-      { label: 'Billing', url: 'https://aistudio.google.com/billing', stampAiStudioCheck: true },
-      { label: 'Spend', url: 'https://aistudio.google.com/spend', stampAiStudioCheck: true },
+      { label: 'Rate Limit 配额', url: 'https://aistudio.google.com/rate-limit' },
+      { label: 'Billing 赠金', url: 'https://aistudio.google.com/billing', stampAiStudioCheck: true },
+      { label: 'AI Studio Spend 上限', url: 'https://aistudio.google.com/spend', stampAiStudioCheck: true },
+      { label: 'Cloud Budgets 预算锁', url: 'https://console.cloud.google.com/billing/budgets', stampAiStudioCheck: true },
       { label: 'API Keys', url: 'https://aistudio.google.com/apikey' },
-      { label: 'Cloud 账单', url: 'https://console.cloud.google.com/billing', stampAiStudioCheck: true },
+      { label: 'Build', url: 'https://aistudio.google.com/apps' },
     ],
     tips: [
       {
@@ -44,10 +45,10 @@ export const PRODUCT_PLAYBOOKS: Record<string, ProductPlaybook> = {
       },
       {
         id: 'ais-spend',
-        title: '防刷爆卡 & 外部白嫖',
+        title: '两处 Spend Cap 防刷爆卡与解除方法',
         tag: '避坑',
         detail:
-          '务必在 Spend 页把月度上限设为极小值；生成的付费 Key 可接入自己的外部项目，优先消耗免费赠金。',
+          '支出上限有两处：① AI Studio Spend 页的项目月度上限；② Google Cloud Billing → Budgets & alerts 的强制预算锁（Enforced）。注意 Spend Cap 按扣赠金前的当月总用量计算，若出现 403 Spend cap breached，需同时核对这两处并调至不超过免费赠金的数值（生效可能延迟几分钟）。',
       },
       {
         id: 'ais-decision',
@@ -61,16 +62,16 @@ export const PRODUCT_PLAYBOOKS: Record<string, ProductPlaybook> = {
 
   gemini: {
     links: [
-      { label: 'Gemini 主页', url: 'https://gemini.google.com' },
+      { label: 'Gemini 4 主页', url: 'https://gemini.google.com' },
       { label: '已计划任务', url: 'https://gemini.google.com/scheduled' },
     ],
     tips: [
       {
         id: 'gem-models',
-        title: '元素周期表选型铁律',
-        tag: '选型',
+        title: 'Gemini 4 元素周期表选型铁律',
+        tag: 'Gemini 4',
         detail:
-          '日常开发 80–90% 无脑 Neon（High / Extra High），速度快且性价比最高；只有找极深 Bug 或跨多源广度汇总时切 Carbon；轻文案用 Helium。',
+          '日常开发 80–90% 无脑选 Gemini 4 Neon（gemini-4-neon），速度快且性价比最高；遇到极深 Bug 或跨多源广度推理切 Gemini 4 Carbon（gemini-4-carbon）；轻文案与高频速办用 Gemini Helium（已替代 Hydrogen）。',
       },
       {
         id: 'gem-mode',

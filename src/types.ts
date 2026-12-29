@@ -1,51 +1,127 @@
 export type ProductCategory = 'ai_dev' | 'storage_office' | 'cloud_api';
 
-export type ResetCycle = 'daily' | 'monthly' | 'cumulative';
+// 数据采集层级：
+// - official_balance: 登录谷歌账号后由内容脚本/后台标签页直读官方真实余额（AI Studio / Colab / Flow）
+// - local_counter: 内容脚本监听本机 Chrome 网页真实发送事件累加计数（Gemini / Notebook）
+// - activity_entry: 免费或桌面端工具，基于 Chrome 真实历史记录与标签页活跃时长统计
+export type BalanceMode = 'official_balance' | 'local_counter' | 'activity_entry';
+
+export type SyncStatus =
+  | 'never'
+  | 'syncing'
+  | 'synced'
+  | 'login_required'
+  | 'not_found'
+  | 'error';
 
 export type QuotaStatus = 'normal' | 'warning' | 'critical';
 
-export type GoogleOnePlanId = 'free_15' | 'basic_100' | 'standard_200' | 'ai_pro_2000';
+export interface RateLimitRow {
+  model: string;
+  metric: string;
+  used: string;
+  limit: string;
+}
 
-export type BalanceMode = 'official' | 'local_counter' | 'quick_link';
+export interface OfficialSnapshot {
+  status: SyncStatus;
+  summaryText: string;
+  used: number | null;
+  limit: number | null;
+  remaining: number | null;
+  unit: string;
+  currency: string | null;
+  // AI Studio 专属：严格区分「用户设定的支出上限」与「官方赠金/API 配额」
+  spendCap?: number | null;
+  spendCapSet?: boolean | null;
+  claimableCredits?: boolean;
+  apiTier?: string | null;
+  rateLimitSummary?: string | null;
+  rateLimitItems?: RateLimitRow[];
+  // NotebookLM 专属：Settings > Usage 计算配额与来源上限
+  usagePercent?: number | null;
+  sourcesSummary?: string | null;
+  notebooksCount?: number | null;
+  resetAt?: string | null;
+  // Colab 专属
+  accelerator?: string | null;
+  runtimeConnected?: boolean;
+  ramText?: string | null;
+  refreshHint?: string | null;
+  rawSnippet: string | null;
+  sourceUrl: string | null;
+  syncedAt: string | null;
+  errorMessage?: string | null;
+}
 
-export type BalanceSource = 'official' | 'manual' | 'unfetched';
-
-export interface ProductQuota {
+export interface ProductCatalogItem {
   id: string;
   name: string;
   shortName: string;
   category: ProductCategory;
-  quotaLabel: string;
+  tagline: string;
   balanceMode: BalanceMode;
-  hasRealBalance: boolean;
-  balanceSource: BalanceSource;
-  balanceUpdatedAt: string | null;
-  used: number;
-  limit: number;
-  unit: string;
-  step: number;
-  precision: number;
-  warningThreshold: number; // percent 1-99
-  criticalThreshold: number; // percent 2-100
-  resetCycle: ResetCycle;
-  resetHint: string;
   consoleUrl: string;
   billingUrl?: string;
-  enabled: boolean;
-  notifyDesktop: boolean;
-  notifyBadge: boolean;
-  notifyBanner: boolean;
-  weeklyUsage: number[]; // last 7 days percent or normalized consumption
+  syncUrls?: string[];
+  domainPatterns: string[];
+  defaultUnit: string;
+  precision: number;
+  resetHint: string;
   notes: string;
+}
+
+export interface ProductRuntimeState {
+  id: string;
+  enabled: boolean;
+  official: OfficialSnapshot;
+  localPromptsToday: number;
+  localPromptsInCycle: number;
+  localCycleStartedAt: string | null;
+  localCurrentConversationTurns: number;
+  localCurrentConversationKey: string | null;
+  detectedModelLabel: string | null;
+  personalDailyTarget: number | null;
+  manualCycleExhausted: boolean;
+  warningThreshold: number;
+  criticalThreshold: number;
+  notifyDesktop: boolean;
+}
+
+export interface ProductUsageStat {
+  minutesToday: number;
+  visitsToday: number;
+  visitsLast7Days: number;
+  lastVisitedAt: string | null;
+}
+
+export interface GoogleOneSnapshot {
+  status: SyncStatus;
+  planName: string | null;
+  usedGb: number | null;
+  limitGb: number | null;
+  summaryText: string | null;
+  rawSnippet: string | null;
+  syncedAt: string | null;
+  errorMessage?: string | null;
+}
+
+export interface GoogleAccountState {
+  email: string | null;
+  source: 'chrome_identity' | 'google_page' | 'unknown';
+  signedIn: boolean;
+  checkedAt: string | null;
+  googleOne: GoogleOneSnapshot;
 }
 
 export interface AlertLogEntry {
   id: string;
   productId: string;
   productName: string;
-  level: 'warning' | 'critical' | 'reset' | 'info';
+  level: 'warning' | 'critical' | 'info';
   message: string;
   timestamp: string;
+  createdAt: string;
 }
 
 export interface ExtensionSettings {
@@ -53,55 +129,73 @@ export interface ExtensionSettings {
   quietHoursEnabled: boolean;
   quietStart: string;
   quietEnd: string;
-  defaultWarningThreshold: number;
-  defaultCriticalThreshold: number;
-  badgeMode: 'alert_count' | 'max_percent' | 'off';
-  popupTheme: 'light' | 'dark';
-  autoResetEnabled: boolean;
-  googleOnePlan: GoogleOnePlanId;
-  aiStudioSpendCapSet: boolean;
-  aiStudioLastSpendCheck: string | null;
-  colabSessionActive: boolean;
-  colabOpenSince: string | null;
+  badgeMode: 'alert_count' | 'colab_gpu' | 'off';
+  theme: 'light' | 'dark';
+  aiStudioSpendCapCheckedAt: string | null;
+  aiStudioSpendCapManualConfirmed: boolean;
+  colabConnectedSince: string | null;
+  colabActiveTabId: number | null;
   colabIdleAlertMinutes: number;
-  notebookLearningThreshold: number; // remaining % threshold to trigger learning reminder
+  geminiLongChatTurnsThreshold: number;
   notebookLearningGoal: string;
 }
 
-export interface ProductUsageStat {
-  minutesToday: number;
-  visitsToday: number;
-  lastVisitedAt: string | null;
+export interface GeminiApiConfig {
+  apiKey: string;
+  model: string;
+  availableModels: string[];
+  verifiedAt: string | null;
+  lastError: string | null;
 }
 
 export interface UserProfile {
   completed: boolean;
-  goals: string[]; // 学习进阶, 工作提效, 日常生活, 副业赚钱, 开发做产品, 内容创作
-  role: string; // 学生/自学, 职场打工人, 独立开发者, 自由职业/创作者, 管理者/创业者
-  weeklyTime: string; // <2h, 2-5h, 5-15h, 15h+
+  goals: string[];
+  role: string;
+  weeklyTime: string;
   currentFocus: string;
-  recommendIntervalHours: number; // 0 = manual only, 2, 4, 24
+  recommendIntervalHours: number; // 0 = 仅手动, 2, 4, 24
   personaSummary: string;
   updatedAt: string | null;
 }
 
 export interface TaskRecommendation {
+  id: string;
   toolId: string;
   title: string;
   reason: string;
-  actionText: string;
+  actionSteps: string[];
+  readyPrompt: string;
   estimatedMinutes: number;
+  priority: 'high' | 'medium' | 'low';
+  completed?: boolean;
+}
+
+export interface SyncProgressState {
+  running: boolean;
+  currentTarget: string | null;
+  completedSteps: number;
+  totalSteps: number;
+  lastCompletedAt: string | null;
+  summary: string | null;
 }
 
 export interface WorkspaceState {
-  products: ProductQuota[];
-  settings: ExtensionSettings;
+  schemaVersion: number;
+  account: GoogleAccountState;
+  productStates: Record<string, ProductRuntimeState>;
   usageStats: Record<string, ProductUsageStat>;
+  settings: ExtensionSettings;
   profile: UserProfile;
+  geminiApi: GeminiApiConfig;
   recommendations: TaskRecommendation[];
   recommendationsUpdatedAt: string | null;
+  recommendationsModelUsed: string | null;
+  recommendationsError: string | null;
   alertLogs: AlertLogEntry[];
+  syncProgress: SyncProgressState;
+  lastResetDate: string;
   lastUpdated: string;
 }
 
-export type ActiveTab = 'overview' | 'preview' | 'alerts' | 'export';
+export type SidePanelTab = 'tools' | 'tasks' | 'alerts';

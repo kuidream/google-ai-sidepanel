@@ -1,0 +1,79 @@
+name: Build & Publish Chrome Extension Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '发布标签名（例如 v2.0.0，留空则使用当前 manifest 版本）'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint, test parsers & build release zip
+        run: npm run pack
+
+      - name: Verify release tag matches manifest version
+        id: meta
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./public/manifest.json').version")
+          EXPECTED_TAG="v${VERSION}"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" != "${EXPECTED_TAG}" ]]; then
+            echo "错误：Git 标签 (${GITHUB_REF_NAME}) 与 public/manifest.json 版本 (${EXPECTED_TAG}) 不一致！"
+            exit 1
+          fi
+          TARGET_TAG="${EXPECTED_TAG}"
+          if [[ -n "${{ inputs.tag }}" ]]; then
+            TARGET_TAG="${{ inputs.tag }}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TARGET_TAG}" >> "$GITHUB_OUTPUT"
+          echo "zip=release/zhan-qi-lai-deng-chrome-sidebar-v${VERSION}.zip" >> "$GITHUB_OUTPUT"
+          echo "sha=release/zhan-qi-lai-deng-chrome-sidebar-v${VERSION}.zip.sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhan-qi-lai-deng-chrome-sidebar-v${{ steps.meta.outputs.version }}
+          path: |
+            ${{ steps.meta.outputs.zip }}
+            ${{ steps.meta.outputs.sha }}
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: 站起来蹬 Chrome 侧边栏 ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            ${{ steps.meta.outputs.zip }}
+            ${{ steps.meta.outputs.sha }}
+          body: |
+            ## 安装说明（无需配置开发环境）
+
+            1. 下载下方附件中的 `zhan-qi-lai-deng-chrome-sidebar-v${{ steps.meta.outputs.version }}.zip` 并解压到固定目录。
+            2. 在 Chrome 地址栏输入 `chrome://extensions`，打开右上角 **开发者模式**。
+            3. 点击 **加载已解压的扩展程序**，选择解压后的文件夹。
+            4. 将「站起来蹬」固定到 Chrome 工具栏，点击图标即可在浏览器右侧打开侧边栏。
